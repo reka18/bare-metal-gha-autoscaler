@@ -227,12 +227,15 @@ while true; do
   # Guard on ALL_RUNNING_INDEXES being non-empty — otherwise GitHub-reported
   # idle runners with no local pid file would cause a busy loop of empty
   # "Scaling DOWN Runner " messages.
+  # Reset on every tick: a KILL_INDEX left over from an earlier scale-down
+  # would otherwise kill that runner again on each tick, busy or not, even
+  # when nothing is idle.
+  KILL_INDEX=""
   if [ "$IDLE_COUNT" -gt "$MIN_IDLE" ] && [ "${#ALL_RUNNING_INDEXES[@]}" -gt 0 ]; then
     # Pick the highest-index runner that GitHub reports idle AND that has no
     # local Runner.Worker (a job in flight). Killing a busy runner's listener
     # orphans its job: GitHub marks the runner offline and the job is lost.
     IDLE_NAMES=$(echo "$API_RESPONSE" | jq -r --arg pfx "$RUNNER_NAME_PREFIX_MATCH" --arg sfx "$RUNNER_NAME_SUFFIX" '.runners[] | select(.name | startswith($pfx)) | select(.name | endswith($sfx)) | select(.status == "online" and .busy == false) | .name')
-    KILL_INDEX=""
     IFS=$'\n' sorted=($(sort -nr <<<"${ALL_RUNNING_INDEXES[*]}")); unset IFS
     for i in "${sorted[@]}"; do
       if grep -qx "${RUNNER_NAME_PREFIX_MATCH}${i}${RUNNER_NAME_SUFFIX}" <<<"$IDLE_NAMES" \
